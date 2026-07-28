@@ -3,37 +3,19 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import shutil
 from pathlib import Path
 
 import mlx.core as mx
 
-UPSTREAM_REVISION = "dbb990d5817659bfe2033835fb6e696ee18ebca0"
-UPSTREAM_REPO = "nyralabs/CrisperWhisper2.0_small"
-
-METADATA_FILES = (
-    "added_tokens.json",
-    "config.json",
-    "generation_config.json",
-    "merges.txt",
-    "normalizer.json",
-    "preprocessor_config.json",
-    "special_tokens_map.json",
-    "tokenizer.json",
-    "tokenizer_config.json",
-    "vocab.json",
-    "LICENSE.md",
+from .provenance import (
+    REQUIRED_METADATA_FILES,
+    UPSTREAM_REPO,
+    UPSTREAM_REVISION,
+    sha256_file,
+    validate_upstream_snapshot,
 )
-
-
-def sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def remap_key(key: str) -> tuple[str | None, str]:
@@ -42,7 +24,10 @@ def remap_key(key: str) -> tuple[str | None, str]:
     if key == "proj_out.weight":
         return None, "output projection is tied to decoder token embeddings"
     if key.startswith("encoder_blank_head."):
-        return None, "training-only head unused by the released inference and alignment paths"
+        return (
+            None,
+            "training-only head unused by the released inference and alignment paths",
+        )
 
     target = key.removeprefix("model.")
     replacements = (
@@ -71,12 +56,26 @@ def remap_key(key: str) -> tuple[str | None, str]:
 
 def convert(source: Path, output: Path, dtype: str = "float16") -> dict:
     source = source.resolve()
-    output.mkdir(parents=True, exist_ok=True)
+    output = output.resolve()
     weight_path = source / "model.safetensors"
     if not weight_path.is_file():
         raise FileNotFoundError(f"missing {weight_path}")
     if dtype not in {"float16", "float32", "bfloat16"}:
         raise ValueError("dtype must be float16, float32, or bfloat16")
+    if output == source:
+        raise ValueError("output must not overwrite the source checkpoint")
+    if output.exists() and any(output.iterdir()):
+        raise ValueError("output directory must be empty")
+
+    source_artifact_sha256 = validate_upstream_snapshot(source)
+    source_sha256 = source_artifact_sha256["model.safetensors"]
+    notice_path = Path(__file__).with_name("NOTICE")
+    if not notice_path.is_file():
+        raise FileNotFoundError(
+            f"packaged distribution notice is missing: {notice_path}"
+        )
+
+    output.mkdir(parents=True, exist_ok=True)
 
     source_weights = mx.load(str(weight_path))
     target_weights: dict[str, mx.array] = {}
@@ -105,19 +104,32 @@ def convert(source: Path, output: Path, dtype: str = "float16") -> dict:
             entry["target_shape"] = list(value.shape)
         entries.append(entry)
 
-    converted_path = output / "weights.safetensors"
-    mx.save_safetensors(str(converted_path), target_weights)
-    for name in METADATA_FILES:
-        candidate = source / name
-        if candidate.is_file():
-            shutil.copy2(candidate, output / name)
+    converted_path = output / "model.safetensors"
+    weights_metadata: dict[str, str] = {
+        "format": "mlx",
+        "source_repo": UPSTREAM_REPO,
+        "source_revision": UPSTREAM_REVISION,
+        "source_sha256": source_sha256,
+        "source_artifact_sha256": json.dumps(
+            source_artifact_sha256, sort_keys=True, separators=(",", ":")
+        ),
+        "dtype": dtype,
+    }
+    mx.save_safetensors(str(converted_path), target_weights, metadata=weights_metadata)
+    for name in REQUIRED_METADATA_FILES:
+        shutil.copy2(source / name, output / name)
+    shutil.copy2(notice_path, output / "NOTICE")
 
     manifest = {
         "schema_version": 1,
         "source_repo": UPSTREAM_REPO,
         "source_revision": UPSTREAM_REVISION,
-        "source_sha256": sha256_file(weight_path),
+        "source_sha256": source_sha256,
+        "source_artifact_sha256": source_artifact_sha256,
+        "source_weight_filename": "model.safetensors",
         "output_sha256": sha256_file(converted_path),
+        "notice_sha256": sha256_file(output / "NOTICE"),
+        "required_metadata_files": list(REQUIRED_METADATA_FILES),
         "dtype": dtype,
         "source_tensor_count": len(source_weights),
         "target_tensor_count": len(target_weights),
@@ -132,12 +144,17 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path, help="Downloaded upstream HF snapshot")
     parser.add_argument("output", type=Path, help="Output MLX model directory")
-    parser.add_argument("--dtype", default="float16", choices=("float16", "float32", "bfloat16"))
+    parser.add_argument(
+        "--dtype", default="float16", choices=("float16", "float32", "bfloat16")
+    )
     args = parser.parse_args()
     manifest = convert(args.source, args.output, args.dtype)
-    print(json.dumps({key: manifest[key] for key in manifest if key != "entries"}, indent=2))
+    print(
+        json.dumps(
+            {key: manifest[key] for key in manifest if key != "entries"}, indent=2
+        )
+    )
 
 
 if __name__ == "__main__":
     main()
-

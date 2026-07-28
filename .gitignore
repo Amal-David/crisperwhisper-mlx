@@ -7,7 +7,8 @@ __pycache__/
 dist/
 build/
 *.egg-info/
-model.safetensors
-weights.safetensors
+*.safetensors
+Outputs/
+outputs/
+reports/
 eval-results/
-
