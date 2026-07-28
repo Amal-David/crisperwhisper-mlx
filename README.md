@@ -1,4 +1,4 @@
-# CrisperWhisper MLX
+# CrisperWhisper 2 MLX
 
 CrisperWhisper 2.0 running locally on Apple Silicon with MLX.
 
