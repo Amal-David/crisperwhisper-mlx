@@ -169,6 +169,27 @@ def test_min_new_tokens_temporarily_masks_eot_then_restores_normal_stop() -> Non
     assert decoder.calls == [([1, 2], False), ([6], True)]
 
 
+def test_decode_computes_eot_softmax_only_when_eos_is_selected(monkeypatch) -> None:
+    original_softmax = MODULE.mx.softmax
+    calls = 0
+
+    def tracked_softmax(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return original_softmax(*args, **kwargs)
+
+    monkeypatch.setattr(MODULE.mx, "softmax", tracked_softmax)
+    output = _engine(ScriptedDecoder([(5, None), (6, None), (9, None)])).decode(
+        _encoded(),
+        [1, 2],
+        max_new_tokens=8,
+    )
+
+    assert output.tokens == [5, 6]
+    assert output.ended_on_eos
+    assert calls == 1
+
+
 class TeacherDecoder:
     def __init__(self) -> None:
         self.calls: list[list[int]] = []

@@ -131,7 +131,7 @@ def test_hotwords_warn_on_small_checkpoint_and_follow_context_in_prompt() -> Non
 
 def test_hotword_pro_detection_does_not_match_unrelated_path_text() -> None:
     value = facade([[4]])
-    value.model_path = Path("/tmp/project/crisperwhisper-small")
+    value.model_path = Path("project/crisperwhisper-small")
     with pytest.warns(UserWarning, match="non-Pro"):
         value.transcribe(
             np.zeros(10, dtype=np.float32),
@@ -150,7 +150,14 @@ def test_hotwords_do_not_warn_for_pro_checkpoint() -> None:
             hotwords=["Nyra"],
             hallucination_mitigation=False,
         )
-    assert not caught
+    assert not [item for item in caught if "non-Pro" in str(item.message)]
+
+
+def test_file_inputs_reject_a_caller_sample_rate_other_than_16khz() -> None:
+    value = facade([[4]])
+
+    with pytest.raises(ValueError, match="sr must be 16000 for file inputs"):
+        value._waveform(Path("audio.wav"), 8_000)
 
 
 def test_no_draft_speculative_path_is_exact_target_greedy() -> None:

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from pathlib import Path
+from typing import Any
 
 UPSTREAM_REPO = "nyralabs/CrisperWhisper2.0_small"
 UPSTREAM_REVISION = "dbb990d5817659bfe2033835fb6e696ee18ebca0"
@@ -71,6 +73,57 @@ def validate_upstream_snapshot(path: Path) -> dict[str, str]:
     return actual
 
 
+def validate_converted_checkpoint(model_path: Path) -> dict[str, Any]:
+    """Validate a converted checkpoint and return measured provenance."""
+    if not model_path.is_dir():
+        raise ValueError("checkpoint must be a local directory")
+
+    manifest_path = model_path / "WEIGHT_MAP.json"
+    converted_path = model_path / "model.safetensors"
+    if not manifest_path.is_file() or not converted_path.is_file():
+        raise ValueError(
+            "checkpoint must contain WEIGHT_MAP.json and model.safetensors"
+        )
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise ValueError("WEIGHT_MAP.json is not valid JSON") from error
+
+    expected = {
+        "source_repo": UPSTREAM_REPO,
+        "source_revision": UPSTREAM_REVISION,
+        "source_sha256": UPSTREAM_WEIGHT_SHA256,
+        "source_artifact_sha256": UPSTREAM_ARTIFACT_SHA256,
+    }
+    for key, value in expected.items():
+        if manifest.get(key) != value:
+            raise ValueError(f"WEIGHT_MAP.json has unexpected or missing {key}")
+
+    converted_sha256 = sha256_file(converted_path)
+    if manifest.get("output_sha256") != converted_sha256:
+        raise ValueError("converted model checksum does not match WEIGHT_MAP.json")
+
+    copied_metadata_sha256: dict[str, str] = {}
+    for name in REQUIRED_METADATA_FILES:
+        path = model_path / name
+        if not path.is_file():
+            raise ValueError(f"converted checkpoint is missing pinned metadata {name}")
+        actual = sha256_file(path)
+        if actual != UPSTREAM_ARTIFACT_SHA256[name]:
+            raise ValueError(f"converted checkpoint metadata checksum mismatch: {name}")
+        copied_metadata_sha256[name] = actual
+
+    return {
+        "source_repo": UPSTREAM_REPO,
+        "source_revision": UPSTREAM_REVISION,
+        "source_weight_sha256": UPSTREAM_WEIGHT_SHA256,
+        "source_artifact_sha256": dict(UPSTREAM_ARTIFACT_SHA256),
+        "copied_metadata_sha256": copied_metadata_sha256,
+        "converted_sha256": converted_sha256,
+        "weight_map_sha256": sha256_file(manifest_path),
+    }
+
+
 __all__ = [
     "REQUIRED_METADATA_FILES",
     "UPSTREAM_ARTIFACT_SHA256",
@@ -78,5 +131,6 @@ __all__ = [
     "UPSTREAM_REVISION",
     "UPSTREAM_WEIGHT_SHA256",
     "sha256_file",
+    "validate_converted_checkpoint",
     "validate_upstream_snapshot",
 ]

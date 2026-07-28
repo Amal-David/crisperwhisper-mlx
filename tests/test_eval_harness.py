@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -22,13 +23,21 @@ def _load(name: str, relative: str):
 COMPARE = _load("compare_feature_reports_test", "scripts/compare_feature_reports.py")
 SOURCE = _load("capture_source_features_test", "scripts/capture_source_features.py")
 MLX = _load("run_mlx_feature_evals_test", "scripts/run_mlx_feature_evals.py")
+PROVENANCE = sys.modules["crisperwhisper_mlx.provenance"]
 PARITY = _load("compare_parity_test", "scripts/compare_parity.py")
 
 
 def test_normalization_and_token_error_are_punctuation_and_case_stable() -> None:
     assert COMPARE.normalize_text("  Héllo—WORLD! It’s 2.0. ") == "héllo world it's 2 0"
+    assert COMPARE.normalize_text("नमस्ते दुनिया") == "नमस्ते दुनिया"
     assert COMPARE.token_error_rate(["one", "two"], ["one", "too"]) == 0.5
     assert COMPARE.token_error_rate([], []) == 0.0
+
+
+def test_report_digest_validation_rejects_non_ascii_hex() -> None:
+    COMPARE._require_sha256("a" * 64, "digest")
+    with pytest.raises(ValueError, match="invalid digest"):
+        COMPARE._require_sha256(" " + "a" * 62 + " ", "digest")
 
 
 def test_word_alignment_and_boundary_deltas_use_matching_words_only() -> None:
@@ -276,6 +285,33 @@ def test_source_feature_runner_rejects_remote_model_ids(tmp_path: Path) -> None:
         SOURCE._validate_args(args, parser)
 
 
+def test_mlx_feature_runner_rejects_model_file(tmp_path: Path) -> None:
+    audio = tmp_path / "audio.wav"
+    audio.write_bytes(b"fixture")
+    model_file = tmp_path / "model.safetensors"
+    model_file.write_bytes(b"weights")
+    parser = MLX._parser()
+    args = parser.parse_args(
+        [
+            "--model",
+            str(model_file),
+            "--short-audio",
+            str(audio),
+            "--continuation-audio",
+            str(audio),
+            "--hotword",
+            "CrisperWhisper",
+            "--verbatimize-transcript",
+            "fixture",
+            "--output",
+            str(tmp_path / "report.json"),
+        ]
+    )
+
+    with pytest.raises(SystemExit):
+        MLX._validate_args(args, parser)
+
+
 def test_mlx_checkpoint_validation_rejects_tampered_copied_metadata(
     tmp_path: Path, monkeypatch
 ) -> None:
@@ -284,25 +320,25 @@ def test_mlx_checkpoint_validation_rejects_tampered_copied_metadata(
     converted = model / "model.safetensors"
     converted.write_bytes(b"converted")
     artifact_hashes = {"model.safetensors": "source-weight"}
-    for name in MLX.REQUIRED_METADATA_FILES:
+    for name in PROVENANCE.REQUIRED_METADATA_FILES:
         path = model / name
         path.write_text(f"pinned {name}")
-        artifact_hashes[name] = MLX.sha256_file(path)
-    monkeypatch.setattr(MLX, "UPSTREAM_ARTIFACT_SHA256", artifact_hashes)
-    monkeypatch.setattr(MLX, "UPSTREAM_WEIGHT_SHA256", "source-weight")
+        artifact_hashes[name] = PROVENANCE.sha256_file(path)
+    monkeypatch.setattr(PROVENANCE, "UPSTREAM_ARTIFACT_SHA256", artifact_hashes)
+    monkeypatch.setattr(PROVENANCE, "UPSTREAM_WEIGHT_SHA256", "source-weight")
     manifest = {
-        "source_repo": MLX.UPSTREAM_REPO,
-        "source_revision": MLX.UPSTREAM_REVISION,
+        "source_repo": PROVENANCE.UPSTREAM_REPO,
+        "source_revision": PROVENANCE.UPSTREAM_REVISION,
         "source_sha256": "source-weight",
         "source_artifact_sha256": artifact_hashes,
-        "output_sha256": MLX.sha256_file(converted),
+        "output_sha256": PROVENANCE.sha256_file(converted),
     }
     (model / "WEIGHT_MAP.json").write_text(json.dumps(manifest))
 
     assert MLX._validate_converted_checkpoint(model)["converted_sha256"] == (
-        MLX.sha256_file(converted)
+        PROVENANCE.sha256_file(converted)
     )
-    (model / MLX.REQUIRED_METADATA_FILES[0]).write_text("tampered")
+    (model / PROVENANCE.REQUIRED_METADATA_FILES[0]).write_text("tampered")
     with pytest.raises(ValueError, match="metadata checksum mismatch"):
         MLX._validate_converted_checkpoint(model)
 

@@ -57,7 +57,7 @@ def _strip_prompt_artifacts(text: str) -> str:
 
 
 def _read_json(path: Path, filename: str) -> dict[str, Any]:
-    return json.loads((path / filename).read_text())
+    return json.loads((path / filename).read_text(encoding="utf-8"))
 
 
 class CrisperWhisperMLX:
@@ -171,6 +171,13 @@ class CrisperWhisperMLX:
 
     def _waveform(self, audio: str | Path | np.ndarray, sr: int) -> np.ndarray:
         if isinstance(audio, (str, Path)):
+            if isinstance(sr, bool) or not isinstance(sr, int) or sr <= 0:
+                raise ValueError("sr must be a positive integer")
+            if sr != SAMPLE_RATE:
+                raise ValueError(
+                    f"sr must be {SAMPLE_RATE} for file inputs; "
+                    "file audio is loaded and resampled internally"
+                )
             from mlx_audio.stt.utils import load_audio
 
             waveform = np.asarray(load_audio(str(audio)), dtype=np.float32)

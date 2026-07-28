@@ -12,12 +12,11 @@ import numpy as np
 
 from crisperwhisper_mlx import CrisperWhisperMLX
 from crisperwhisper_mlx.provenance import (
-    REQUIRED_METADATA_FILES,
     UPSTREAM_ARTIFACT_SHA256,
     UPSTREAM_REPO,
     UPSTREAM_REVISION,
     UPSTREAM_WEIGHT_SHA256,
-    sha256_file,
+    validate_converted_checkpoint,
 )
 
 LICENSE_WARNING = (
@@ -30,22 +29,6 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 def _validate_artifact_manifest(value: object, label: str) -> None:
     if value != UPSTREAM_ARTIFACT_SHA256:
         raise ValueError(f"{label} artifact manifest does not match pinned upstream")
-
-
-def validate_converted_metadata(model_path: Path, manifest: dict) -> None:
-    _validate_artifact_manifest(
-        manifest.get("source_artifact_sha256"), "converted source"
-    )
-    actual = {
-        name: sha256_file(model_path / name)
-        for name in REQUIRED_METADATA_FILES
-        if (model_path / name).is_file()
-    }
-    expected = {
-        name: UPSTREAM_ARTIFACT_SHA256[name] for name in REQUIRED_METADATA_FILES
-    }
-    if actual != expected:
-        raise ValueError("converted metadata does not match pinned upstream")
 
 
 def metrics(reference: np.ndarray, candidate: np.ndarray) -> dict:
@@ -100,23 +83,13 @@ def main() -> None:
         parser.error("--oracle must be an existing local NPZ")
     if output_path.is_relative_to(REPOSITORY_ROOT):
         parser.error("--output must be outside the repository")
-    manifest_path = model_path / "WEIGHT_MAP.json"
-    converted_path = model_path / "model.safetensors"
-    if not manifest_path.is_file() or not converted_path.is_file():
-        parser.error("--model must contain WEIGHT_MAP.json and model.safetensors")
-    manifest = json.loads(manifest_path.read_text())
     expected = {
         "source_repo": UPSTREAM_REPO,
         "source_revision": UPSTREAM_REVISION,
         "source_sha256": UPSTREAM_WEIGHT_SHA256,
     }
-    for key, value in expected.items():
-        if manifest.get(key) != value:
-            parser.error(f"converted manifest has unexpected {key}")
-    if manifest.get("output_sha256") != sha256_file(converted_path):
-        parser.error("converted model checksum does not match WEIGHT_MAP.json")
     try:
-        validate_converted_metadata(model_path, manifest)
+        provenance = validate_converted_checkpoint(model_path)
     except ValueError as error:
         parser.error(str(error))
     print(LICENSE_WARNING, file=sys.stderr)
@@ -141,7 +114,7 @@ def main() -> None:
         "provenance": {
             **expected,
             "source_artifact_sha256": UPSTREAM_ARTIFACT_SHA256,
-            "converted_sha256": manifest["output_sha256"],
+            "converted_sha256": provenance["converted_sha256"],
         },
         "encoder": metrics(oracle["encoder"], encoder_np),
         "logits": metrics(oracle["logits"], logits_np),

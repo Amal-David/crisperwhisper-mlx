@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 try:
@@ -17,7 +18,7 @@ def _project() -> dict:
 
 def _dependency_names(requirements: list[str]) -> set[str]:
     return {
-        requirement.split("[", 1)[0].split("<", 1)[0].split(">", 1)[0].split("=", 1)[0]
+        re.split(r"[\[<>=!~;\s]", requirement.strip(), maxsplit=1)[0].lower()
         for requirement in requirements
     }
 
@@ -47,6 +48,12 @@ def test_oracle_dependencies_are_eval_only() -> None:
 
     assert "transformers" not in runtime_names
     assert {"crisperwhisper", "jiwer", "pytest", "torch", "transformers"} <= eval_names
+
+
+def test_dependency_names_handle_spacing_extras_and_all_version_operators() -> None:
+    assert _dependency_names(
+        ["Transformers >=4.40", "torch~=2.2", "package[extra]!=1; python_version>'3'"]
+    ) == {"transformers", "torch", "package"}
 
 
 def test_converter_and_docs_use_the_mlx_audio_output_filename() -> None:

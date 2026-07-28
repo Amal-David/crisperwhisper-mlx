@@ -382,12 +382,10 @@ class MLXWhisperEngine:
             )
             if index < min_new_tokens:
                 banned.add(self.eos_token_id)
-            scores = logits[0, -1].astype(mx.float32)
             # Preserve the model's actual EOT confidence before any persistent,
             # begin-step, or repair-specific suppression is applied.
-            eot_probability = mx.softmax(scores, axis=-1, precise=True)[
-                self.eos_token_id
-            ]
+            raw_scores = logits[0, -1].astype(mx.float32)
+            scores = raw_scores
             if banned:
                 mask = mx.zeros((self.vocab_size,), dtype=mx.float32)
                 mask[mx.array(sorted(banned), dtype=mx.int32)] = -mx.inf
@@ -395,7 +393,11 @@ class MLXWhisperEngine:
             token = int(mx.argmax(scores).item())
             if token == self.eos_token_id:
                 ended_on_eos = True
-                stop_eot_probability = float(eot_probability.item())
+                stop_eot_probability = float(
+                    mx.softmax(raw_scores, axis=-1, precise=True)[
+                        self.eos_token_id
+                    ].item()
+                )
                 break
 
             generated.append(token)

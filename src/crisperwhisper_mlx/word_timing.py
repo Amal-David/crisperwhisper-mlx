@@ -71,7 +71,9 @@ def group_tokens_into_words(
         current_indices = []
         current_text = ""
 
-    for index, (token_id, piece) in enumerate(zip(token_ids, token_pieces)):
+    for index, (token_id, piece) in enumerate(
+        zip(token_ids, token_pieces, strict=True)
+    ):
         if not isinstance(piece, str):
             raise TypeError("decoded token pieces must be strings")
         if _is_special_token(piece) or _is_space_token(token_id, piece):
@@ -401,7 +403,9 @@ def extract_word_timings(
     )
     placed: list[WordTimestamp] = []
     placed_indices: list[int] = []
-    for index, (word, (start, end)) in enumerate(zip(word_texts, raw_timings)):
+    for index, (word, (start, end)) in enumerate(
+        zip(word_texts, raw_timings, strict=True)
+    ):
         if start is None or end is None:
             continue
         if clip_to_audio and audio_duration_s is not None:
@@ -415,6 +419,6 @@ def extract_word_timings(
         return placed
 
     complete = [WordTimestamp(word, None, None) for word in word_texts]
-    for index, word in zip(placed_indices, placed):
+    for index, word in zip(placed_indices, placed, strict=True):
         complete[index] = word
     return complete

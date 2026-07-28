@@ -14,12 +14,8 @@ from pathlib import Path
 from typing import Any
 
 from crisperwhisper_mlx.provenance import (
-    REQUIRED_METADATA_FILES,
-    UPSTREAM_ARTIFACT_SHA256,
-    UPSTREAM_REPO,
-    UPSTREAM_REVISION,
-    UPSTREAM_WEIGHT_SHA256,
     sha256_file,
+    validate_converted_checkpoint,
 )
 
 LICENSE_WARNING = (
@@ -150,9 +146,9 @@ def _parser() -> argparse.ArgumentParser:
 
 def _validate_args(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
     model_path = Path(args.model).expanduser()
-    if not model_path.exists():
+    if not model_path.is_dir():
         parser.error("--model must be a local converted MLX checkpoint")
-    if args.draft_model and not Path(args.draft_model).expanduser().exists():
+    if args.draft_model and not Path(args.draft_model).expanduser().is_dir():
         parser.error("--draft-model must be a local converted MLX checkpoint")
     if not 0 < args.stride <= args.chunk_duration <= 30:
         parser.error("require 0 < --stride <= --chunk-duration <= 30")
@@ -167,49 +163,7 @@ def _validate_args(args: argparse.Namespace, parser: argparse.ArgumentParser) ->
 
 
 def _validate_converted_checkpoint(model_path: Path) -> dict[str, Any]:
-    """Validate a converted checkpoint and return independently measured provenance."""
-
-    manifest_path = model_path / "WEIGHT_MAP.json"
-    converted_path = model_path / "model.safetensors"
-    if not manifest_path.is_file() or not converted_path.is_file():
-        raise ValueError(
-            "checkpoint must contain WEIGHT_MAP.json and model.safetensors"
-        )
-    try:
-        manifest = json.loads(manifest_path.read_text())
-    except (OSError, json.JSONDecodeError) as error:
-        raise ValueError("WEIGHT_MAP.json is not valid JSON") from error
-    expected = {
-        "source_repo": UPSTREAM_REPO,
-        "source_revision": UPSTREAM_REVISION,
-        "source_sha256": UPSTREAM_WEIGHT_SHA256,
-        "source_artifact_sha256": UPSTREAM_ARTIFACT_SHA256,
-    }
-    for key, value in expected.items():
-        if manifest.get(key) != value:
-            raise ValueError(f"WEIGHT_MAP.json has unexpected or missing {key}")
-    converted_sha256 = sha256_file(converted_path)
-    if manifest.get("output_sha256") != converted_sha256:
-        raise ValueError("converted model checksum does not match WEIGHT_MAP.json")
-
-    copied_metadata_sha256: dict[str, str] = {}
-    for name in REQUIRED_METADATA_FILES:
-        path = model_path / name
-        if not path.is_file():
-            raise ValueError(f"converted checkpoint is missing pinned metadata {name}")
-        actual = sha256_file(path)
-        if actual != UPSTREAM_ARTIFACT_SHA256[name]:
-            raise ValueError(f"converted checkpoint metadata checksum mismatch: {name}")
-        copied_metadata_sha256[name] = actual
-    return {
-        "source_repo": UPSTREAM_REPO,
-        "source_revision": UPSTREAM_REVISION,
-        "source_weight_sha256": UPSTREAM_WEIGHT_SHA256,
-        "source_artifact_sha256": dict(UPSTREAM_ARTIFACT_SHA256),
-        "copied_metadata_sha256": copied_metadata_sha256,
-        "converted_sha256": converted_sha256,
-        "weight_map_sha256": sha256_file(manifest_path),
-    }
+    return validate_converted_checkpoint(model_path)
 
 
 def main(argv: Sequence[str] | None = None) -> None:

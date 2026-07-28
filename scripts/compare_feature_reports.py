@@ -54,7 +54,7 @@ def normalize_text(text: str) -> str:
     characters: list[str] = []
     for character in normalized:
         category = unicodedata.category(character)
-        if character.isalnum() or character in {"'", "’"}:
+        if character.isalnum() or category.startswith("M") or character in {"'", "’"}:
             characters.append("'" if character == "’" else character)
         elif category.startswith(("P", "S", "Z")) or character.isspace():
             characters.append(" ")
@@ -313,12 +313,12 @@ def _case_map(report: dict[str, Any], report_name: str) -> dict[str, dict[str, A
 
 
 def _require_sha256(value: Any, field: str) -> None:
-    if not isinstance(value, str) or len(value) != 64:
+    if (
+        not isinstance(value, str)
+        or len(value) != 64
+        or any(character not in "0123456789abcdefABCDEF" for character in value)
+    ):
         raise ValueError(f"MLX report has invalid {field}")
-    try:
-        int(value, 16)
-    except ValueError as error:
-        raise ValueError(f"MLX report has invalid {field}") from error
 
 
 def _validate_provenance(
