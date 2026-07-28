@@ -2,11 +2,11 @@
 
 CrisperWhisper 2.0 running locally on Apple Silicon with MLX.
 
-We made this port with [MLX Porter](https://github.com/Amal-David/mlx-porting-skill),
-our reusable toolkit for inspecting a model, planning the port, accounting for
-every weight, and checking the MLX result against the source. The
-CrisperWhisper-specific model and inference code lives here; the reusable
-porting workflow lives in MLX Porter. Its docs are at
+This port was built with [MLX Porter](https://github.com/Amal-David/mlx-porting-skill),
+the open-source MLX porting toolkit from
+[Amal David](https://github.com/Amal-David). It handled the model inspection,
+port plan, weight accounting, and parity workflow. The CrisperWhisper-specific
+code lives here; the reusable porting tools live in MLX Porter. Its docs are at
 [mlx-porter.pages.dev](https://mlx-porter.pages.dev/).
 
 ## What works
@@ -21,7 +21,8 @@ Version 0.2 includes:
 - cross-attention word timestamps
 - opt-in strict speculative verification
 
-The code is here and tested, but a few things still deserve an honest caveat:
+These paths are implemented. Source parity and quality checks are still in
+progress, so a few things deserve an honest caveat:
 
 - The standard `CrisperWhisper2.0_small` checkpoint was not trained for hotword
   boosting. You can pass hotwords for API compatibility, but we are not claiming
@@ -183,11 +184,11 @@ exactness check only; we are not making a speed claim for it.
 NumPy mono waveforms work too. Pass the real sample rate through `sr`; the
 library resamples to 16 kHz with SoXR.
 
-## How we checked the port
+## Built with MLX Porter
 
-[MLX Porter](https://github.com/Amal-David/mlx-porting-skill) gave us the model
-inspection, ASR/encoder-decoder route, tensor-accounting workflow, pinned-source
-checks, and staged parity structure used for this port.
+[MLX Porter](https://github.com/Amal-David/mlx-porting-skill) handled the boring
+but important stuff: model inspection, the ASR/encoder-decoder route, tensor
+accounting, pinned-source checks, and the staged parity plan.
 
 The conversion gate requires every source tensor to be mapped or explicitly
 explained in `WEIGHT_MAP.json`, with both source and converted files hashed. The
