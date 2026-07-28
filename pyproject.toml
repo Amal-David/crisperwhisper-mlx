@@ -1,0 +1,35 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "crisperwhisper-mlx"
+version = "0.1.0"
+description = "License-aware MLX inference and conversion tools for CrisperWhisper 2.0"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+authors = [{name = "Amal David"}]
+dependencies = [
+  "huggingface-hub>=0.34",
+  "mlx>=0.30",
+  "mlx-audio>=0.3.0",
+  "numpy>=1.26",
+  "safetensors>=0.5",
+  "transformers>=4.57",
+]
+
+[project.optional-dependencies]
+eval = ["crisperwhisper[transformers]>=2.0.1", "jiwer>=4.0", "pytest>=8"]
+dev = ["pytest>=8", "ruff>=0.12"]
+
+[project.scripts]
+crisperwhisper-mlx = "crisperwhisper_mlx.cli:main"
+crisperwhisper-mlx-convert = "crisperwhisper_mlx.convert:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/crisperwhisper_mlx"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
