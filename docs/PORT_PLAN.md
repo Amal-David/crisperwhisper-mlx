@@ -43,7 +43,7 @@ reproducible result outside Git and recording a license-safe aggregate here.
 - [x] Retain the source and `model.safetensors` SHA-256 values plus dtype and
   tensor counts from `WEIGHT_MAP.json`.
 - [x] Load the converted directory with strict weight checking.
-- [ ] Confirm every converted-weight distribution remains gated, binds each
+- [x] Confirm every converted-weight distribution remains gated, binds each
   recipient to the upstream license, and includes the full upstream
   `LICENSE.md` plus an exact, unmodified `NOTICE`.
 
@@ -52,7 +52,10 @@ The v0.2 candidate was converted from source SHA-256
 Its FP16 `model.safetensors` SHA-256 is
 `bb660c455a9514a652b080f0fe2d667191528957703373db72370ca907557719`;
 481 source tensors are completely accounted for by 478 target tensors, and a
-strict MLX-Audio load passed. Distribution remains a separate gate.
+strict MLX-Audio load passed. The gated Hugging Face distribution was verified
+at revision `e1670f9ccb54b48be720f2db6a34adeeac44fccb`: it is public but
+access-controlled, contains the complete license and NOTICE, exposes only
+`model.safetensors`, and reports the same converted SHA-256.
 
 ## Source-relative parity gates
 

@@ -74,6 +74,10 @@ the pinned source, hashes, dtype, and an explanation for every source tensor.
 Converted weights and copied upstream artifacts are not MIT-licensed; see
 [Licensing](#licensing).
 
+The verified FP16 conversion is available from the gated
+[`amal-david/CrisperWhisper2.0_small-MLX`](https://huggingface.co/amal-david/CrisperWhisper2.0_small-MLX)
+repository after accepting the upstream non-commercial research license.
+
 ## CLI
 
 Basic transcription:
