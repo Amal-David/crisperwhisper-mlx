@@ -1,9 +1,17 @@
-This repository contains independently authored MLX inference and conversion
+This package contains independently authored MLX inference and conversion
 software under the MIT License.
 
 It does not contain CrisperWhisper model weights. CrisperWhisper 2.0 model
 weights, converted weights, tokenizers, configuration files, and model Outputs
-are governed by the separate nyra health Non-Commercial Research License.
+are governed by the separate nyra health Non-Commercial Research License. The
+MIT License does not relicense any of those materials.
+
+Any distribution of original or converted CrisperWhisper weights must remain
+gated so that each recipient is bound by the nyra health Non-Commercial
+Research License. The distribution must include the complete upstream
+LICENSE.md and this NOTICE file. These obligations also apply to the tokenizer
+and configuration artifacts shipped with the weights. Model Outputs remain
+subject to the upstream license and are not included in this repository.
 
 Required attribution for any converted-weight distribution:
 
@@ -12,3 +20,7 @@ Non-Commercial Research License, © 2026 nyra health GmbH, Vienna, Austria.
 All rights reserved. Commercial licenses are available from nyra health GmbH.
 The accompanying inference code is licensed separately under the MIT License."
 
+Modification notice: the source Hugging Face checkpoint at revision
+dbb990d5817659bfe2033835fb6e696ee18ebca0 was deterministically renamed,
+had Whisper Conv1d kernels transposed for MLX, and was cast to FP16. The MLX
+conversion was prepared by Amal David in 2026.
